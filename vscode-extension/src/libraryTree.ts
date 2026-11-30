@@ -208,12 +208,16 @@ export class NotesAndBacklinksProvider implements vscode.TreeDataProvider<vscode
   readonly onDidChangeTreeData = this.onDidChangeEmitter.event;
 
   private activeFilePath: string | null = null;
+  private activeProjectRoot: string | null = null;
 
   constructor(private readonly notesIndex: NotesIndex) {}
 
-  refresh(activeFilePath?: string | null): void {
+  refresh(activeFilePath?: string | null, projectRoot?: string | null): void {
     if (activeFilePath !== undefined) {
       this.activeFilePath = activeFilePath;
+    }
+    if (projectRoot !== undefined) {
+      this.activeProjectRoot = projectRoot;
     }
     this.onDidChangeEmitter.fire(undefined);
   }
@@ -233,6 +237,7 @@ export class NotesAndBacklinksProvider implements vscode.TreeDataProvider<vscode
       ? this.notesIndex.getUnlinkedMentionsForNote(this.activeFilePath)
       : [];
     const groups = this.notesIndex.getAutoBrainGroups();
+    const health = this.notesIndex.getBrainHealth(this.activeProjectRoot);
 
     const items: vscode.TreeItem[] = [
       new InfoTreeItem(
@@ -242,6 +247,28 @@ export class NotesAndBacklinksProvider implements vscode.TreeDataProvider<vscode
         { command: 'dupe.openKnowledgeGraph', title: 'Open Brain Studio' },
       ),
     ];
+
+    const healthParts: string[] = [];
+    if (health.bloatedNotes.length > 0) {
+      healthParts.push(`${health.bloatedNotes.length} bloated`);
+    }
+    if (health.datedArtifacts.length > 0) {
+      healthParts.push(`${health.datedArtifacts.length} dated`);
+    }
+    if (health.blackboardTopics.length > 0) {
+      healthParts.push(`${health.blackboardTopics.length} blackboard`);
+    }
+    if (healthParts.length > 0) {
+      items.push(
+        new InfoTreeItem(
+          'Garden Brain (Run dupe-gardener)',
+          healthParts.join(' · '),
+          'sparkle',
+          { command: 'dupe.gardenBrain', title: 'Garden Brain' },
+          'Distill .dupe/brain/ topics and condense bloated notes in the background via dupe-gardener',
+        ),
+      );
+    }
 
     if (hits.length > 0) {
       items.push(

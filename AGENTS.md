@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Entry point for coding agents in `dupe` (Dino's Ultimate Paper Editor). Read this file first, then read [ARCHITECTURE.md](ARCHITECTURE.md) and [CONTRIBUTION.md](CONTRIBUTION.md) once per session.
+Entry point for coding agents in `dupe` (Dino's Ultimate Paper Editor). Read this file first, then read [ARCHITECTURE.md](ARCHITECTURE.md), [CONTRIBUTION.md](CONTRIBUTION.md), and the files under `knowledge/` once per session.
 
 ## What this repository is
 
@@ -16,6 +16,37 @@ The Go binary runs in two modes. Local mode runs on a laptop and works offline. 
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System architecture, database schema, directory structure, and MVP roadmap |
 | [CONTRIBUTION.md](CONTRIBUTION.md) | Code quality, execution tiers, resource budgets, and review rules |
+| [knowledge/philosophy.md](knowledge/philosophy.md) | Design philosophy, plain-file workspace contract, and local-first principles |
+| [knowledge/digital-brain.md](knowledge/digital-brain.md) | Two-zone brain layout, graph builder, anti-bloat limits, MCP tools, and Brain Studio UI |
+
+## Response and documentation protocol
+
+- End each task with a short terminal summary stating what changed and which checks passed.
+- Skip creating files in `notes/` for simple fixes, routine maintenance, or pure questions.
+- When a task produces findings or design changes worth keeping in a `dupe` project, write or update a living artifact in `notes/artifacts/<topic>.md` without a date prefix.
+- Distill durable architectural or research claims into `notes/concepts/<slug>.md` and weave `[[wikilinks]]` inline.
+- Keep human-facing notes at most 150 lines and 8 KB using Mermaid diagrams and tables.
+- Post raw brainstorms, dead ends, logs, and cross-agent handoffs to `.dupe/brain/` via `agent_brain_post`, and leave synthesis to `dupe-gardener` when primary task work is done.
+
+## Available dupe MCP tools
+
+When working inside a `dupe` project with `dupe mcp` configured, use these tools:
+
+| Category | Tool | Purpose |
+|---|---|---|
+| Library | `search_papers` | Search papers by title, author, BibTeX key, or DOI |
+| Library | `get_bibtex` | Retrieve BibTeX and metadata by `bibtex_key` |
+| Library | `read_paper` | Read extracted Markdown full text of a paper |
+| Library | `link_paper` | Link a paper to a project and regenerate `dupe_references.bib` and `AGENTS.md` |
+| Library | `assign_paper_folder` | Assign a paper to a PDF Library folder |
+| Project | `update_project_summary` | Save a 3-5 sentence summary to `.dupe/summary.md` and regenerate `AGENTS.md` |
+| Provenance | `record_provenance` | Record the generating script and git commit for a paper figure or asset |
+| Provenance | `check_provenance` | Check whether recorded paper assets match current scripts and commits |
+| Brain | `agent_brain_post` | Post a brainstorm, hypothesis, or handoff to `.dupe/brain/topics/<slug>.md` |
+| Brain | `agent_brain_read` | Read `.dupe/brain/blackboard.md` or a specific topic shard |
+| Brain | `write_brain_note` | Create or update a curated note in `notes/` under 150-line and 8 KB limits |
+| Brain | `agent_brain_promote` | Distill a `.dupe/brain/` topic into `notes/concepts/<slug>.md` |
+| Brain | `get_brain_graph` | Inspect graph hubs, orphans, ghosts, bloated notes, or local neighborhoods |
 
 ## Minimal Viable Product (MVP) priority
 

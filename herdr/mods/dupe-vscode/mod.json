@@ -3,7 +3,7 @@
   "link_handlers": [
     {
       "kind": "file",
-      "pattern": "(?i)\\.(md|tex|bib|py|go|ts|tsx|js|jsx|json|ya?ml|toml|rs|sh)$"
+      "pattern": "(?i)\\.(md|tex|bib|py|go|ts|tsx|js|jsx|json|ya?ml|toml|rs|sh)(?::\\d+(?::\\d+)?)?(?:#L\\d+(?:-L?\\d+)?)?$"
     }
   ]
 }

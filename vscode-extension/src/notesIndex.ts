@@ -657,6 +657,34 @@ export class NotesIndex {
     return { artifacts, concepts, notes };
   }
 
+  getBrainHealth(projectRoot: string | null): {
+    bloatedNotes: NoteEntry[];
+    datedArtifacts: NoteEntry[];
+    blackboardTopics: string[];
+  } {
+    const bloatedNotes = this.notes.filter((n) => n.isBloated);
+    const datedArtifacts = this.notes.filter(
+      (n) =>
+        n.relPath.startsWith('notes/artifacts/') &&
+        /^\d{4}-\d{2}-\d{2}-/.test(path.basename(n.relPath)),
+    );
+    const blackboardTopics: string[] = [];
+    if (projectRoot) {
+      const topicsDir = path.join(projectRoot, '.dupe', 'brain', 'topics');
+      try {
+        for (const entry of fs.readdirSync(topicsDir, { withFileTypes: true })) {
+          if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+            blackboardTopics.push(entry.name.replace(/\.md$/i, ''));
+          }
+        }
+        blackboardTopics.sort();
+      } catch {
+        // .dupe/brain/topics optional
+      }
+    }
+    return { bloatedNotes, datedArtifacts, blackboardTopics };
+  }
+
   getUnlinkedMentionsForNote(absPath: string): UnlinkedMentionHit[] {
     const targetNote = this.notes.find((n) => n.absPath === absPath);
     if (!targetNote || isUtilityHumanNote(targetNote.relPath)) {

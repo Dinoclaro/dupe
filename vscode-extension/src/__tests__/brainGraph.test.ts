@@ -81,6 +81,18 @@ describe('Knowledge Brain & Unlinked Mentions', () => {
       });
       expect(localGraph.focusNodeId).toBe('note:notes/concepts/policy-smoothing.md');
       expect(localGraph.nodes.some((n) => n.id === 'tex:paper/main.tex')).toBe(false);
+
+      // Brain health detects dated artifacts and pending .dupe/brain/topics/
+      fs.writeFileSync(
+        path.join(tmp, 'notes', 'artifacts', '2026-11-30-old-report.md'),
+        '# Old Report\n\nDated artifact.\n',
+        'utf8',
+      );
+      idx.rebuild(tmp);
+      const health = idx.getBrainHealth(tmp);
+      expect(health.datedArtifacts.length).toBe(1);
+      expect(health.blackboardTopics).toEqual(['sim-debug']);
+      expect(health.bloatedNotes.length).toBe(0);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

@@ -20,11 +20,12 @@ const (
 )
 
 var (
-	wikiLinkPattern   = regexp.MustCompile(`(!?)\[\[([^\]\n]+)\]\]`)
-	inlineCodePattern = regexp.MustCompile("`[^`\n]*`")
-	inlineTagPattern  = regexp.MustCompile(`(?:^|[\s,(])#([a-zA-Z][a-zA-Z0-9_/-]*)`)
-	latexCitePattern  = regexp.MustCompile(`\\cite[a-zA-Z*]*\{([^}]+)\}`)
-	slugSanitizeRegex = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
+	wikiLinkPattern      = regexp.MustCompile(`(!?)\[\[([^\]\n]+)\]\]`)
+	inlineCodePattern    = regexp.MustCompile("`[^`\n]*`")
+	inlineTagPattern     = regexp.MustCompile(`(?:^|[\s,(])#([a-zA-Z][a-zA-Z0-9_/-]*)`)
+	latexCitePattern     = regexp.MustCompile(`\\cite[a-zA-Z*]*\{([^}]+)\}`)
+	slugSanitizeRegex    = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
+	datedArtifactPattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}-`)
 )
 
 type BrainNode struct {
@@ -853,7 +854,7 @@ func readAgentBlackboard(projectDir, topic, query string, maxLines int) (string,
 	return text, nil
 }
 
-func writeCuratedBrainNote(projectDir, relPath, content string, force bool) (string, error) {
+func writeCuratedBrainNote(projectDir, relPath, content string, force bool) (string, []string, error) {
 	cleanRel := filepath.ToSlash(filepath.Clean(strings.TrimSpace(relPath)))
 	if !strings.HasPrefix(cleanRel, "notes/") {
 		cleanRel = filepath.ToSlash(filepath.Join("notes", "concepts", sanitizeBrainSlug(strings.TrimSuffix(cleanRel, ".md"))+".md"))
@@ -862,47 +863,51 @@ func writeCuratedBrainNote(projectDir, relPath, content string, force bool) (str
 		cleanRel += ".md"
 	}
 	if isProtectedProjectPath(cleanRel) {
-		return "", fmt.Errorf("refusing to overwrite protected path %s", cleanRel)
+		return "", nil, fmt.Errorf("refusing to overwrite protected path %s", cleanRel)
+	}
+	if !force && strings.HasPrefix(cleanRel, "notes/artifacts/") && datedArtifactPattern.MatchString(filepath.Base(cleanRel)) {
+		return "", nil, fmt.Errorf("dated artifact filename %q is disallowed; use a descriptive living name like notes/artifacts/<topic>.md", cleanRel)
 	}
 	absPath, err := safeJoin(projectDir, cleanRel)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	norm := strings.ReplaceAll(content, "\r\n", "\n")
 	lines := strings.Count(norm, "\n") + 1
 	bytesLen := len(norm)
 
-	if !force {
+	var warnings []string
+	if !force && !isUtilityHumanNote(cleanRel) {
 		if lines > curatedBrainMaxLines {
-			return "", fmt.Errorf("anti-bloat rejection: %s has %d lines (limit %d); condense it or post raw thinking to agent_brain_post in .dupe/brain/", cleanRel, lines, curatedBrainMaxLines)
+			warnings = append(warnings, fmt.Sprintf("%s has %d lines (target <= %d; keep concise or let dupe-gardener condense)", cleanRel, lines, curatedBrainMaxLines))
 		}
 		if bytesLen > curatedBrainMaxBytes {
-			return "", fmt.Errorf("anti-bloat rejection: %s is %d bytes (limit %d); condense it or move verbose brainstorming to .dupe/brain/", cleanRel, bytesLen, curatedBrainMaxBytes)
+			warnings = append(warnings, fmt.Sprintf("%s is %d bytes (target <= %d; move raw logs to .dupe/brain/ or let dupe-gardener condense)", cleanRel, bytesLen, curatedBrainMaxBytes))
 		}
 	}
 
 	if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if !strings.HasSuffix(norm, "\n") {
 		norm += "\n"
 	}
 	if err := os.WriteFile(absPath, []byte(norm), 0o644); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return cleanRel, nil
+	return cleanRel, warnings, nil
 }
 
-func promoteBlackboardTopic(projectDir, sourceTopic, conceptSlug, content string, force bool) (string, error) {
+func promoteBlackboardTopic(projectDir, sourceTopic, conceptSlug, content string, force bool) (string, []string, error) {
 	if err := ensureAgentBrainInitialized(projectDir); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	slug := sanitizeBrainSlug(conceptSlug)
 	targetRel := filepath.ToSlash(filepath.Join("notes", "concepts", slug+".md"))
-	writtenRel, err := writeCuratedBrainNote(projectDir, targetRel, content, force)
+	writtenRel, warnings, err := writeCuratedBrainNote(projectDir, targetRel, content, force)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if strings.TrimSpace(sourceTopic) != "" {
 		_, _ = postAgentBlackboardEntry(
@@ -914,7 +919,7 @@ func promoteBlackboardTopic(projectDir, sourceTopic, conceptSlug, content string
 			[]string{"concepts/" + slug},
 		)
 	}
-	return writtenRel, nil
+	return writtenRel, warnings, nil
 }
 
 func (s *Server) handleGetProjectBrain(w http.ResponseWriter, r *http.Request) {

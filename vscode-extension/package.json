@@ -347,6 +347,11 @@
         "command": "dupe.openAgentBlackboard",
         "title": "dupe: Open Agent Blackboard (.dupe/brain)",
         "icon": "$(hubot)"
+      },
+      {
+        "command": "dupe.gardenBrain",
+        "title": "dupe: Garden Brain (Run dupe-gardener)",
+        "icon": "$(sparkle)"
       }
     ],
     "keybindings": [

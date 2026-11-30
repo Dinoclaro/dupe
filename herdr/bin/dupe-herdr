@@ -2,27 +2,138 @@
 set -euo pipefail
 
 OPEN_CODE=0
-if [ "${1:-}" = "--code" ]; then
-  OPEN_CODE=1
-  shift
-fi
+TARGET_ARG=""
+for arg in "$@"; do
+  case "$arg" in
+    --code) OPEN_CODE=1 ;;
+    -h|--help)
+      echo "Usage: dupe-herdr [--code] [project-path-or-name]"
+      exit 0
+      ;;
+    *)
+      if [ -z "$TARGET_ARG" ]; then
+        TARGET_ARG="$arg"
+      fi
+      ;;
+  esac
+done
 
-PROJ_DIR="${1:-$PWD}"
-if [ ! -f "$PROJ_DIR/.dupe/project.json" ]; then
-  for candidate in "$HOME/dupe_mimic/mimic" "$HOME/dupe_pele/ra-l_pele_offline_mbrl" "$HOME/dupe_projects/default-paper-project"; do
-    if [ -f "$candidate/.dupe/project.json" ]; then
-      PROJ_DIR="$candidate"
-      break
-    fi
-  done
-fi
+resolve_project_dir() {
+  python3 - "$1" "$PWD" "${DUPE_URL:-http://127.0.0.1:8080}" "${DUPE_PROJECTS_DIR:-}" <<'PY'
+import glob, json, os, sys, urllib.request
 
-if [ ! -f "$PROJ_DIR/.dupe/project.json" ]; then
-  echo "Usage: dupe-herdr [--code] <path-to-dupe-project>" >&2
-  exit 1
-fi
+arg = (sys.argv[1] or "").strip()
+cwd = sys.argv[2]
+dupe_url = (sys.argv[3] or "http://127.0.0.1:8080").rstrip("/")
+env_root = (sys.argv[4] or "").strip()
 
-PROJ_DIR="$(cd "$PROJ_DIR" && pwd)"
+def is_dupe_proj(path):
+    return bool(path) and os.path.isfile(os.path.join(path, ".dupe", "project.json"))
+
+def read_proj_meta(path):
+    try:
+        with open(os.path.join(path, ".dupe", "project.json"), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return {
+            "path": os.path.realpath(path),
+            "name": str(data.get("name") or os.path.basename(path)),
+            "folder": os.path.basename(os.path.realpath(path)),
+            "id": str(data.get("id") or ""),
+        }
+    except Exception:
+        return {
+            "path": os.path.realpath(path),
+            "name": os.path.basename(path),
+            "folder": os.path.basename(os.path.realpath(path)),
+            "id": "",
+        }
+
+# 1. Explicit path argument
+if arg:
+    cand = os.path.abspath(os.path.expanduser(arg))
+    if is_dupe_proj(cand):
+        print(os.path.realpath(cand))
+        sys.exit(0)
+
+# 2. Walk up from current working directory when no explicit arg
+if not arg:
+    cur = os.path.abspath(cwd)
+    while True:
+        if is_dupe_proj(cur):
+            print(os.path.realpath(cur))
+            sys.exit(0)
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+
+# 3. Discover roots from running dupe daemon, local_config.json, DUPE_PROJECTS_DIR, ~/dupe_projects
+roots = []
+def add_root(r):
+    if not r:
+        return
+    expanded = os.path.abspath(os.path.expanduser(r))
+    if expanded not in roots and os.path.isdir(expanded):
+        roots.append(expanded)
+
+try:
+    with urllib.request.urlopen(f"{dupe_url}/api/local/status", timeout=1.0) as resp:
+        st = json.loads(resp.read().decode("utf-8"))
+        add_root(st.get("projects_dir"))
+        for r in st.get("recent_projects_dirs") or []:
+            add_root(r)
+except Exception:
+    pass
+
+for cfg_path in glob.glob(os.path.expanduser("~/.local/share/dupe/storage_*/local_config.json")):
+    try:
+        with open(cfg_path, "r", encoding="utf-8") as fh:
+            cfg = json.load(fh)
+        add_root(cfg.get("projects_dir"))
+        for r in cfg.get("recent_projects_dirs") or []:
+            add_root(r)
+    except Exception:
+        pass
+
+add_root(env_root)
+add_root("~/dupe_projects")
+
+discovered = []
+seen_paths = set()
+for root in roots:
+    try:
+        for entry in sorted(os.listdir(root)):
+            full = os.path.join(root, entry)
+            if os.path.isdir(full) and is_dupe_proj(full):
+                real = os.path.realpath(full)
+                if real not in seen_paths:
+                    seen_paths.add(real)
+                    discovered.append(read_proj_meta(real))
+    except Exception:
+        pass
+
+if arg:
+    low = arg.lower()
+    for p in discovered:
+        if low in (p["name"].lower(), p["folder"].lower(), p["id"].lower()):
+            print(p["path"])
+            sys.exit(0)
+    sys.stderr.write(f"No dupe project matching '{arg}'.\n")
+elif len(discovered) == 1:
+    print(discovered[0]["path"])
+    sys.exit(0)
+elif discovered:
+    sys.stderr.write("Multiple dupe projects found; pass a path or project name:\n")
+    for p in discovered:
+        sys.stderr.write(f"  - {p['name']} ({p['path']})\n")
+    sys.exit(1)
+
+sys.stderr.write("Usage: dupe-herdr [--code] [project-path-or-name]\n")
+sys.exit(1)
+PY
+}
+
+PROJ_DIR="$(resolve_project_dir "$TARGET_ARG")"
 SPACE_NAME="$(basename "$PROJ_DIR")"
 
 HC_BIN="$(command -v hc || command -v herdr-core || echo "$HOME/.local/bin/hc")"
@@ -57,11 +168,77 @@ if ! "$HERDR_APP_BIN" status >/dev/null 2>&1; then
   done
 fi
 
-SPACE_JSON="$("$HERDR_APP_BIN" do space.new --name "$SPACE_NAME" --folder "$PROJ_DIR" --tab "lead" --argv '["claude"]')"
-SPACE_ID="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("space") or d.get("id") or "")' <<<"$SPACE_JSON" 2>/dev/null || true)"
+LS_JSON="$("$HERDR_APP_BIN" ls 2>/dev/null || echo '{"spaces":[]}')"
+EXISTING_INFO="$(python3 - "$PROJ_DIR" "$SPACE_NAME" <<<"$LS_JSON" <<'PY'
+import json, os, sys
+
+target_real = os.path.realpath(sys.argv[1])
+space_name = sys.argv[2]
+try:
+    data = json.loads(sys.stdin.read() or "{}")
+except Exception:
+    data = {}
+
+for sp in data.get("spaces") or []:
+    folder = (sp.get("folder") or "").strip()
+    if folder and os.path.realpath(folder) == target_real:
+        tabs = [t.get("name") or "" for t in (sp.get("tabs") or [])]
+        print(sp.get("id") or "")
+        print(json.dumps(tabs))
+        sys.exit(0)
+for sp in data.get("spaces") or []:
+    if (sp.get("name") or "") == space_name and not (sp.get("folder") or "").strip():
+        tabs = [t.get("name") or "" for t in (sp.get("tabs") or [])]
+        print(sp.get("id") or "")
+        print(json.dumps(tabs))
+        sys.exit(0)
+PY
+)"
+
+SPACE_ID="$(sed -n '1p' <<<"$EXISTING_INFO")"
+EXISTING_TABS_JSON="$(sed -n '2p' <<<"$EXISTING_INFO")"
+if [ -z "$EXISTING_TABS_JSON" ]; then
+  EXISTING_TABS_JSON="[]"
+fi
 
 if [ -n "$SPACE_ID" ]; then
-  "$HERDR_APP_BIN" do tab.new --space "$SPACE_ID" --name "shell" --folder "$PROJ_DIR" --focus false >/dev/null || true
+  "$HERDR_APP_BIN" do space.select --id "$SPACE_ID" >/dev/null 2>&1 || true
+else
+  SPACE_JSON="$("$HERDR_APP_BIN" do space.new --name "$SPACE_NAME" --folder "$PROJ_DIR" --tab "lead" --argv '["claude"]')"
+  SPACE_ID="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("space") or d.get("id") or "")' <<<"$SPACE_JSON" 2>/dev/null || true)"
+  EXISTING_TABS_JSON='["lead"]'
+fi
+
+if [ -n "$SPACE_ID" ]; then
+  ensure_tab() {
+    local tab_name="$1"
+    local tab_dir="$2"
+    local has_tab
+    has_tab="$(python3 - "$tab_name" <<<"$EXISTING_TABS_JSON" <<'PY'
+import json, sys
+name = sys.argv[1]
+tabs = json.loads(sys.stdin.read() or "[]")
+print("1" if name in tabs else "0")
+PY
+)"
+    if [ "$has_tab" = "0" ] && [ -d "$tab_dir" ]; then
+      "$HERDR_APP_BIN" do tab.new --space "$SPACE_ID" --name "$tab_name" --folder "$tab_dir" --focus false >/dev/null 2>&1 || true
+    fi
+  }
+
+  ensure_tab "paper" "$PROJ_DIR/paper"
+  if [ -d "$PROJ_DIR/code" ]; then
+    if [ -e "$PROJ_DIR/code/.git" ]; then
+      ensure_tab "code" "$PROJ_DIR/code"
+    else
+      for sub in "$PROJ_DIR/code"/*; do
+        if [ -d "$sub" ]; then
+          ensure_tab "code:$(basename "$sub")" "$sub"
+        fi
+      done
+    fi
+  fi
+  ensure_tab "shell" "$PROJ_DIR"
 fi
 
 if [ "$OPEN_CODE" = "1" ]; then
@@ -71,4 +248,4 @@ if [ "$OPEN_CODE" = "1" ]; then
   fi
 fi
 
-echo "Opened Herdr agent space '$SPACE_NAME' for $PROJ_DIR"
+echo "Focused Herdr project space '$SPACE_NAME' for $PROJ_DIR"

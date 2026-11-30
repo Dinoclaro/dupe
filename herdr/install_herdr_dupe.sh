@@ -48,20 +48,26 @@ if [ -n "$HERDR_APP_BIN" ]; then
     if [ ! -f "$HERDR_APP_CFG/layouts/dupe.json" ]; then
       "$HERDR_APP_BIN" do layout.clone --name main --as dupe >/dev/null 2>&1 || true
     fi
-    if [ -f "$HERDR_APP_CFG/layouts/dupe.json" ]; then
-      python3 - "$HERDR_APP_CFG/layouts/dupe.json" <<'PY' || true
-import json, sys
-p = sys.argv[1]
-with open(p, "r", encoding="utf-8") as fh:
-    d = json.load(fh)
-lh = d.get("link_handlers") or []
-if "dupe-vscode" not in lh:
-    lh.insert(0, "dupe-vscode")
-d["link_handlers"] = lh
-with open(p, "w", encoding="utf-8") as fh:
-    json.dump(d, fh, indent=2)
-    fh.write("\n")
+    python3 - "$HERDR_APP_CFG/layouts" <<'PY' || true
+import glob, json, os, sys
+layout_dir = sys.argv[1]
+for p in glob.glob(os.path.join(layout_dir, "*.json")):
+    try:
+        with open(p, "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+        if not isinstance(d, dict):
+            continue
+        lh = d.get("link_handlers") or []
+        if "dupe-vscode" not in lh:
+            lh.insert(0, "dupe-vscode")
+            d["link_handlers"] = lh
+            with open(p, "w", encoding="utf-8") as fh:
+                json.dump(d, fh, indent=2)
+                fh.write("\n")
+    except Exception:
+        pass
 PY
+    if [ -f "$HERDR_APP_CFG/layouts/dupe.json" ]; then
       "$HERDR_APP_BIN" do layout.switch --name dupe >/dev/null 2>&1 || true
     fi
   fi

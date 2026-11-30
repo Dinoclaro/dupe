@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import * as vscode from 'vscode';
 import { DupeApiClient } from './api';
 import { loadProjectBibMetadata } from './bibParser';
@@ -317,7 +319,7 @@ export function activate(context: vscode.ExtensionContext): void {
     bibMap = loadProjectBibMetadata(activeProjectRoot, papers);
     notesIndex.rebuild(activeProjectRoot);
     const activeFsPath = vscode.window.activeTextEditor?.document.uri.fsPath || null;
-    notesProvider.refresh(activeFsPath);
+    notesProvider.refresh(activeFsPath, activeProjectRoot);
     refreshBrainGraphIfOpen();
   }
 
@@ -2219,6 +2221,44 @@ export function activate(context: vscode.ExtensionContext): void {
       await vscode.window.showTextDocument(doc, { preview: false });
     }),
 
+    vscode.commands.registerCommand('dupe.gardenBrain', async () => {
+      if (!activeProjectRoot) {
+        void vscode.window.showWarningMessage('Open a dupe project folder first.');
+        return;
+      }
+      const rootDir = activeProjectRoot;
+      const prompt =
+        'Audit get_brain_graph(include_agent_brain=true) and agent_brain_read; condense any bloated notes (>150L), merge dated artifacts into living docs, and promote validated .dupe/brain/ topics into notes/concepts/.';
+      const hcCandidates = [
+        path.join(os.homedir(), '.local', 'bin', 'hc'),
+        '/opt/homebrew/bin/hc',
+        '/usr/local/bin/hc',
+      ];
+      const hcBin = hcCandidates.find((p) => fs.existsSync(p));
+      if (hcBin) {
+        try {
+          const execFileAsync = promisify(execFile);
+          await execFileAsync(
+            hcBin,
+            ['run', '--bg', '--name', 'gardener', '--cwd', rootDir, 'dupe-gardener', prompt],
+            { timeout: 5000 },
+          );
+          void vscode.window.showInformationMessage(
+            `Launched dupe-gardener in Herdr for ${activeProject?.name || path.basename(rootDir)}.`,
+          );
+          return;
+        } catch {
+          // Fall back to terminal / clipboard prompt below
+        }
+      }
+      await vscode.env.clipboard.writeText(prompt);
+      const term = vscode.window.createTerminal({ name: 'dupe: Garden Brain', cwd: rootDir });
+      term.show(true);
+      void vscode.window.showInformationMessage(
+        'Copied dupe-gardener prompt to clipboard; run your agent in the opened terminal.',
+      );
+    }),
+
     vscode.commands.registerCommand(
       'dupe.linkUnlinkedMention',
       async (mention?: UnlinkedMentionHit) => {
@@ -2275,7 +2315,7 @@ export function activate(context: vscode.ExtensionContext): void {
         preferredProjectRootOverride = hitRoot;
         void refreshAll();
       } else {
-        notesProvider.refresh(fsPath);
+        notesProvider.refresh(fsPath, activeProjectRoot);
         refreshBrainGraphIfOpen();
       }
     }),

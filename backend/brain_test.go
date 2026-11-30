@@ -69,9 +69,18 @@ func TestBrainGraphBlackboardAntiBloatAndMCP(t *testing.T) {
 		t.Fatalf("agent_brain_read unexpected: isErr=%v out=%s", isErr, outRead)
 	}
 
-	// 2. Anti-bloat gate rejects oversized notes while ignoring inline code examples like `[[wikilinks]]`.
+	// 2. Reject dated artifact filenames, while oversized notes succeed with a soft advisory (no retry drag).
+	datedResp, datedErr := srv.executeMCPTool(ctx, 1, "local", "write_brain_note", map[string]any{
+		"project_id": cfg.ID,
+		"path":       "notes/artifacts/2026-11-30-dated-note.md",
+		"content":    "# Dated\n\nShould be blocked.\n",
+	})
+	if !datedErr || !strings.Contains(datedResp, "dated artifact filename") {
+		t.Fatalf("expected dated artifact filename error, got err=%v resp=%s", datedErr, datedResp)
+	}
+
 	var longLines strings.Builder
-	longLines.WriteString("---\ntype: concept\ntags: [test]\n---\n\nSee [[MOC]].\n")
+	longLines.WriteString("---\ntype: concept\ntags: [test]\n---\n\nSee [[syntax-guide]].\n")
 	for i := 0; i < 165; i++ {
 		longLines.WriteString("- Verbose filler line\n")
 	}
@@ -80,8 +89,8 @@ func TestBrainGraphBlackboardAntiBloatAndMCP(t *testing.T) {
 		"path":       "notes/concepts/too-big.md",
 		"content":    longLines.String(),
 	})
-	if !bloatErr || !strings.Contains(bloatResp, "anti-bloat rejection") {
-		t.Fatalf("expected anti-bloat rejection for >150 lines, got err=%v resp=%s", bloatErr, bloatResp)
+	if bloatErr || !strings.Contains(bloatResp, "Advisory:") {
+		t.Fatalf("expected soft bloat advisory without blocking, got err=%v resp=%s", bloatErr, bloatResp)
 	}
 
 	// Clean note mentioning `[[not-a-link]]` in backticks must NOT create a ghost node.
@@ -132,6 +141,9 @@ func TestBrainGraphBlackboardAntiBloatAndMCP(t *testing.T) {
 	}
 	if gHuman.Summary.GhostCount != 1 || len(gHuman.Summary.Ghosts) != 1 || gHuman.Summary.Ghosts[0] != "missing-ablation" {
 		t.Fatalf("expected only unresolved ghost [[missing-ablation]] (ignoring inline code), got %+v", gHuman.Summary.Ghosts)
+	}
+	if gHuman.Summary.BloatedCount != 1 {
+		t.Fatalf("expected 1 bloated note reported in graph summary, got %d", gHuman.Summary.BloatedCount)
 	}
 
 	// Verify AGENTS.md includes Two-Zone discipline.

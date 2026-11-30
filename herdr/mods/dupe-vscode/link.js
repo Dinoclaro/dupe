@@ -1,4 +1,4 @@
-import { exec } from "herdr";
+import { exec, home } from "herdr";
 
 const CODE_CANDIDATES = [
   "code",
@@ -15,11 +15,23 @@ export async function handleLink(click) {
     return "pass";
   }
 
-  let target = click.link.path;
-  if (typeof click.link.line === "number" && click.link.line > 0) {
-    target += `:${click.link.line}`;
-    if (typeof click.link.column === "number" && click.link.column > 0) {
-      target += `:${click.link.column}`;
+  let filePath = click.link.path;
+  let line = typeof click.link.line === "number" && click.link.line > 0 ? click.link.line : 0;
+  const col = typeof click.link.column === "number" && click.link.column > 0 ? click.link.column : 0;
+
+  const hashMatch = filePath.match(/#L(\d+)(?:-L?\d+)?$/i);
+  if (hashMatch) {
+    filePath = filePath.slice(0, hashMatch.index);
+    if (!line) {
+      line = Number(hashMatch[1]) || 0;
+    }
+  }
+
+  let target = filePath;
+  if (line > 0) {
+    target += `:${line}`;
+    if (col > 0) {
+      target += `:${col}`;
     }
   }
 
@@ -32,6 +44,9 @@ export async function handleLink(click) {
     try {
       const res = await exec(bin, ["-g", target], opts);
       if (res.code === 0) {
+        if (home().startsWith("/Users/")) {
+          await exec("open", ["-a", "Visual Studio Code"]).catch(() => {});
+        }
         return "handled";
       }
     } catch {

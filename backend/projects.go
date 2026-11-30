@@ -846,7 +846,11 @@ func buildProjectAgentsMDWithSync(ctx context.Context, projectDir string, cfg Pr
 	b.WriteString("  - Only use `.dupe/brain/` (`agent_brain_post` / `agent_brain_read`) when a task benefits from deeper brainstorming or multi-agent handoffs.\n")
 	b.WriteString("  - Name living docs descriptively by feature or release (`notes/artifacts/<topic>.md`, updated in place — no date prefixes).\n")
 	b.WriteString("  - Keep human-facing notes concise (<= 150 lines / <= 8 KB), preferring Mermaid diagrams over long prose and weaving `[[concept]]` or `[[paper:<bibtex_key>]]` naturally inline; never append manual link-list footers or filler tables (the Brain UI graphs links automatically).\n")
-	b.WriteString("  - When a real finding matters, give a short terminal summary + direct links to the living artifact (or concept / blackboard if created).\n")
+	b.WriteString("  - When a real finding matters, give a short terminal summary stating what was implemented and verified, plus direct links to the living artifact (or concept / blackboard if created).\n")
+	b.WriteString("- **Available `dupe` MCP Tools:**\n")
+	b.WriteString("  - **Library & Citations:** `search_papers`, `get_bibtex`, `read_paper`, `link_paper`, `assign_paper_folder`.\n")
+	b.WriteString("  - **Project & Provenance:** `update_project_summary`, `record_provenance`, `check_provenance`.\n")
+	b.WriteString("  - **Two-Zone Brain:** `agent_brain_post`, `agent_brain_read`, `write_brain_note`, `agent_brain_promote`, `get_brain_graph`.\n")
 	b.WriteString("- Check **Open Comments** below (and `notes/comments.md`) for user annotations and tasks.\n")
 	b.WriteString("- When you address an open comment (`- [ ]`), mark it `- [x]` and move it under `## Addressed Comments` in `notes/comments.md`.\n")
 	b.WriteString("- When you address items in `notes/changes.md` or other feedback notes in `notes/`, mark them `- [x]` and move them under `## Addressed` at the bottom of that file.\n")
@@ -1539,6 +1543,18 @@ func (s *Server) lookupProjectDir(ctx context.Context, userID int, projectID, us
 		}
 	}
 	if projectID == "default" {
+		if wd, wdErr := os.Getwd(); wdErr == nil {
+			for cur := filepath.Clean(wd); ; {
+				if cfg, cfgErr := readProjectConfig(cur); cfgErr == nil {
+					return cfg, cur, nil
+				}
+				parent := filepath.Dir(cur)
+				if parent == cur {
+					break
+				}
+				cur = parent
+			}
+		}
 		return s.ensureDefaultProject(ctx, userID, username)
 	}
 	return ProjectConfig{}, "", os.ErrNotExist

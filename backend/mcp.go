@@ -547,12 +547,16 @@ func (s *Server) executeMCPTool(ctx context.Context, userID int, username, toolN
 			return fmt.Sprintf("Project %q not found: %v", projID, err), true
 		}
 		forceFlag, _ := args["force"].(bool)
-		writtenRel, wErr := writeCuratedBrainNote(projDir, strArg("path"), strArg("content"), forceFlag)
+		writtenRel, warnings, wErr := writeCuratedBrainNote(projDir, strArg("path"), strArg("content"), forceFlag)
 		if wErr != nil {
 			return wErr.Error(), true
 		}
 		_ = s.regenerateProjectArtifacts(ctx, projDir, userID, cfg)
-		return fmt.Sprintf("Saved curated brain note at %s and updated AGENTS.md brain status.", writtenRel), false
+		msg := fmt.Sprintf("Saved curated brain note at %s and updated AGENTS.md brain status.", writtenRel)
+		if len(warnings) > 0 {
+			msg += " Advisory: " + strings.Join(warnings, "; ")
+		}
+		return msg, false
 
 	case "agent_brain_promote":
 		projID := strArg("project_id")
@@ -563,12 +567,16 @@ func (s *Server) executeMCPTool(ctx context.Context, userID int, username, toolN
 		if err != nil {
 			return fmt.Sprintf("Project %q not found: %v", projID, err), true
 		}
-		writtenRel, pErr := promoteBlackboardTopic(projDir, strArg("source_topic"), strArg("concept_slug"), strArg("content"), false)
+		writtenRel, warnings, pErr := promoteBlackboardTopic(projDir, strArg("source_topic"), strArg("concept_slug"), strArg("content"), false)
 		if pErr != nil {
 			return pErr.Error(), true
 		}
 		_ = s.regenerateProjectArtifacts(ctx, projDir, userID, cfg)
-		return fmt.Sprintf("Promoted brainstorm into curated concept note %s.", writtenRel), false
+		msg := fmt.Sprintf("Promoted brainstorm into curated concept note %s.", writtenRel)
+		if len(warnings) > 0 {
+			msg += " Advisory: " + strings.Join(warnings, "; ")
+		}
+		return msg, false
 
 	case "get_brain_graph":
 		projID := strArg("project_id")
