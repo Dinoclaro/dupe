@@ -1,28 +1,28 @@
 class Dupe < Formula
   desc "Local-first academic research workspace, BibTeX manager, and MCP server"
   homepage "https://github.com/Dinoclaro/dupe"
-  version "0.4.7"
+  version "0.4.8"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/Dinoclaro/dupe/releases/download/v0.4.7/dupe-darwin-arm64.tar.gz"
-      sha256 "8ceb66f5ad1d208d5ad7ef8445df8e1ad49b46c1e43b3f769e42d7e91aa381ff"
+      url "https://github.com/Dinoclaro/dupe/releases/download/v0.4.8/dupe-darwin-arm64.tar.gz"
+      sha256 "256d8c2b088b3fe15c10a2b9d60f758a7b7b5123a157904c5d33616a97bf0b84"
     end
     on_intel do
-      url "https://github.com/Dinoclaro/dupe/releases/download/v0.4.7/dupe-darwin-amd64.tar.gz"
-      sha256 "87a6f3f95babec4ec5b5dcd74e171514f3eff4848899813fb2df6c96d94ed1e0"
+      url "https://github.com/Dinoclaro/dupe/releases/download/v0.4.8/dupe-darwin-amd64.tar.gz"
+      sha256 "9279b24feb4ca30f393e97fe194360718f562ecfc928d07c0cc3af207358ed46"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/Dinoclaro/dupe/releases/download/v0.4.7/dupe-linux-arm64.tar.gz"
-      sha256 "c40f8208df024ee786324805351920b981a4e80804b3e23523f8756fa178f0ab"
+      url "https://github.com/Dinoclaro/dupe/releases/download/v0.4.8/dupe-linux-arm64.tar.gz"
+      sha256 "a8fb2cb809ea446a169f88c9ea9060d7be77d8f71fae087caad0e3a6a33a0bf2"
     end
     on_intel do
-      url "https://github.com/Dinoclaro/dupe/releases/download/v0.4.7/dupe-linux-amd64.tar.gz"
-      sha256 "c93092a191db87c40b497f87ffc1096de4c9124db6a610221b119b4b145f5821"
+      url "https://github.com/Dinoclaro/dupe/releases/download/v0.4.8/dupe-linux-amd64.tar.gz"
+      sha256 "9b76ba6a38c55b3adf4568ef229b23ae19f20ded08fe3af7128c3b66e9057354"
     end
   end
 
